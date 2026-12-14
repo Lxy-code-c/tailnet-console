@@ -2,6 +2,8 @@
 
 一个**长得像 Tailscale 管理后台、用起来比它多一点东西**的自托管控制台：直接读本机 `tailscale status --json`，把 tailnet 里的机器、在线状态、连接路径、标签、流量收进一个网页，再加端口雷达、拓扑图、风险告警和本机备注。
 
+![Machines 页面](docs/screenshot-machines.png)
+
 > 不是 Tailscale 官方产品，也不是 VPN 客户端。它不代理流量、不做 NAT 穿透、不改路由和 ACL，只做「看清自己的 tailnet」和「探测设备服务」。
 
 ## 30 秒跑起来
