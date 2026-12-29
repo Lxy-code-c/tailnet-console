@@ -220,13 +220,50 @@ function renderScanDevices() {
   renderPortGrid();
 }
 function renderPortGrid() {
-  $('#portGrid').innerHTML = state.data.allowedPorts.map((p) => `<label class="${state.scanPorts.has(p) ? 'on' : ''}"><input type="checkbox" value="${p}" ${state.scanPorts.has(p) ? 'checked' : ''}> ${p} <span class="muted">${esc(state.data.portMap[p] || '')}</span></label>`).join('');
+  const extras = [...state.scanPorts].filter((p) => !state.data.allowedPorts.includes(p)).sort((a, b) => a - b);
+  const chip = (p, name) => `<label class="${state.scanPorts.has(p) ? 'on' : ''}"><input type="checkbox" value="${p}" ${state.scanPorts.has(p) ? 'checked' : ''}> ${p} <span class="muted">${esc(name || '')}</span></label>`;
+  $('#portGrid').innerHTML = extras.map((p) => chip(p, '自定义')).join('') + state.data.allowedPorts.map((p) => `<label class="${state.scanPorts.has(p) ? 'on' : ''}"><input type="checkbox" value="${p}" ${state.scanPorts.has(p) ? 'checked' : ''}> ${p} <span class="muted">${esc(state.data.portMap[p] || '')}</span></label>`).join('');
   $$('#portGrid input').forEach((i) => i.onchange = () => {
     const p = +i.value; i.checked ? state.scanPorts.add(p) : state.scanPorts.delete(p);
+    i.parentElement.classList.toggle('on', i.checked);
     i.parentElement.classList.toggle('on', i.checked);
   });
 }
 $('#scanDevice').onchange = (e) => { state.scanDevice = e.target.value; };
+// 自定义端口：表达式交给后端同一套解析（parsePortSpec），前端只负责把它记进集合。
+// 先在前端做同样的语法检查，避免只为了报个格式错就去打一次接口。
+function parsePortSpecLocal(spec) {
+  const raw = String(spec || '').trim();
+  if (!raw) throw new Error('端口表达式为空');
+  const out = [];
+  for (const part of raw.split(/[,，\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d{1,5})(?:-(\d{1,5}))?$/);
+    if (!m) throw new Error(`看不懂这一段：${part}（支持 8081 或 9000-9005）`);
+    const start = Number(m[1]); const end = m[2] ? Number(m[2]) : start;
+    if (end < start) throw new Error(`${part} 的结束端口比开始端口小`);
+    if (end - start > 100) throw new Error(`${part} 一次展开超过 100 个端口，请拆开写`);
+    for (let p = start; p <= end; p++) {
+      if (p < 1 || p > 65535) throw new Error(`端口 ${p} 不在 1..65535 范围内`);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+$('#customAdd').onclick = () => {
+  try {
+    const list = parsePortSpecLocal($('#customPorts').value);
+    const merged = new Set([...state.scanPorts, ...list]);
+    if (merged.size > 32) throw new Error(`一次最多 32 个端口，现在会变成 ${merged.size} 个`);
+    state.scanPorts = merged;
+    renderPortGrid();
+    $('#customHint').textContent = `已加入 ${list.length} 个（共 ${merged.size} 个）`;
+    $('#customPorts').value = '';
+  } catch (e) {
+    $('#customHint').textContent = e.message;
+  }
+};
+
 $('#quickPorts').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const sets = { common: [22, 80, 443, 445, 3389, 8080], web: [80, 443, 3000, 5000, 8000, 8080, 8443, 9100], remote: [22, 3389, 5900, 23], all: state.data.allowedPorts };

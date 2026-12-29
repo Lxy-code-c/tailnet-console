@@ -24,14 +24,36 @@ export function isPrivateTarget(ip) {
   return low.startsWith('fd7a:115c:a1e0:') || low.startsWith('fe80:');
 }
 
-export function validatePorts(ports, max = 12) {
+// 预设端口只是"常用清单"，不是白名单：自己的服务常年在 5310、9001 这种端口上，
+// 雷达里没有就只能干瞪眼。所以任意 1..65535 都允许，只限一次的数量——
+// 目标仍然被 isPrivateTarget 钉死在 tailnet/私网设备上，不会变成公网扫描器。
+export const MAX_PORTS_PER_SCAN = 32;
+
+export function validatePorts(ports, max = MAX_PORTS_PER_SCAN) {
   if (!Array.isArray(ports) || ports.length === 0) throw new Error('请至少选择一个端口');
   const clean = [...new Set(ports.map(Number))];
   if (clean.length > max) throw new Error(`一次最多 ${max} 个端口`);
   for (const p of clean) {
-    if (!Number.isInteger(p) || !ALLOWED_PORTS.includes(p)) throw new Error(`端口 ${p} 不在允许列表`);
+    if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error(`端口 ${p} 不在 1..65535 范围内`);
   }
-  return clean;
+  return clean.sort((a, b) => a - b);
+}
+
+// "8081, 9000-9002" → [8081, 9000, 9001, 9002]；写错就整条拒绝，不做"猜你想要"。
+export function parsePortSpec(spec, max = MAX_PORTS_PER_SCAN) {
+  const raw = String(spec || '').trim();
+  if (!raw) throw new Error('端口表达式为空');
+  const out = [];
+  for (const part of raw.split(/[,，\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d{1,5})(?:-(\d{1,5}))?$/);
+    if (!m) throw new Error(`看不懂这一段：${part}（支持 8081 或 9000-9005）`);
+    const start = Number(m[1]);
+    const end = m[2] ? Number(m[2]) : start;
+    if (end < start) throw new Error(`${part} 的结束端口比开始端口小`);
+    if (end - start > 100) throw new Error(`${part} 一次展开超过 100 个端口，请拆开写`);
+    for (let p = start; p <= end; p++) out.push(p);
+  }
+  return validatePorts(out, max);
 }
 
 function tcpProbe(ip, port, timeout = 1200) {
@@ -71,5 +93,5 @@ export async function probeDevice(ip, ports, concurrency = 6) {
     }
   });
   await Promise.all(workers);
-  return results.sort((a, b) => a.port - b.port).map((r) => ({ ...r, service: PORT_MAP[r.port], risky: RISKY.has(r.port) && r.open }));
+  return results.sort((a, b) => a.port - b.port).map((r) => ({ ...r, service: PORT_MAP[r.port] || '自定义端口', risky: RISKY.has(r.port) && r.open }));
 }

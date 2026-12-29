@@ -1,6 +1,6 @@
 {
   "name": "tailnet-console",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Tailscale 风格的 Tailnet 设备与服务控制台，读取真实 tailscale status，附带端口雷达、拓扑与告警",
   "type": "module",

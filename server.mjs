@@ -3,7 +3,7 @@ import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { loadStatus } from './src/tailscale.mjs';
-import { probeDevice, validatePorts, PORT_MAP, RISKY } from './src/probe.mjs';
+import { probeDevice, validatePorts, parsePortSpec, PORT_MAP, RISKY } from './src/probe.mjs';
 import { getStore, saveStore, logActivity } from './src/store.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -100,7 +100,7 @@ async function api(req, res, url) {
       if (!rateLimit('probe:' + id, 4, 5 * 60_000)) return json(res, 429, { error: '该设备探测过于频繁，请 5 分钟后再试' });
       const b = await body(req);
       let ports;
-      try { ports = validatePorts(b.ports); } catch (e) { return json(res, 422, { error: e.message }); }
+      try { ports = b.spec ? parsePortSpec(b.spec) : validatePorts(b.ports); } catch (e) { return json(res, 422, { error: e.message }); }
       const ip = dev.ipv4 || dev.ipv6;
       if (!ip) return json(res, 422, { error: '设备没有可探测的 IP' });
       try {
